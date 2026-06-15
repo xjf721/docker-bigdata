@@ -1,0 +1,338 @@
+name: hadoop-hbase
+
+x-hadoop-common: &hadoop-common
+  image: ${HADOOP_IMAGE:-xjf721/hadoop:3.4.3}
+  restart: unless-stopped
+  networks:
+    - bigdata
+  environment: &hadoop-environment
+    NAMENODE_HEAP_MB: ${NAMENODE_HEAP_MB:-1024}
+    DATANODE_HEAP_MB: ${DATANODE_HEAP_MB:-768}
+    RESOURCEMANAGER_HEAP_MB: ${RESOURCEMANAGER_HEAP_MB:-1024}
+    NODEMANAGER_HEAP_MB: ${NODEMANAGER_HEAP_MB:-768}
+    HISTORYSERVER_HEAP_MB: ${HISTORYSERVER_HEAP_MB:-512}
+
+x-hbase-common: &hbase-common
+  image: ${HBASE_IMAGE:-xjf721/hadoop-hbase:2.5.14}
+  restart: unless-stopped
+  networks:
+    - bigdata
+  environment:
+    HBASE_MASTER_HEAP_MB: ${HBASE_MASTER_HEAP_MB:-1024}
+    HBASE_REGIONSERVER_HEAP_MB: ${HBASE_REGIONSERVER_HEAP_MB:-1024}
+
+x-core-site: &core-site ./config/hadoop/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+x-hdfs-site: &hdfs-site ./config/hadoop/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+x-yarn-site: &yarn-site ./config/hadoop/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+x-mapred-site: &mapred-site ./config/hadoop/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+x-capacity-scheduler: &capacity-scheduler ./config/hadoop/capacity-scheduler.xml:/opt/hadoop/etc/hadoop/capacity-scheduler.xml:ro
+x-hadoop-log4j: &hadoop-log4j ./config/hadoop/log4j.properties:/opt/hadoop/etc/hadoop/log4j.properties:ro
+x-hbase-env: &hbase-env ./config/hbase/hbase-env.sh:/opt/hbase/conf/hbase-env.sh:ro
+x-hbase-log4j: &hbase-log4j ./config/hbase/log4j2.properties:/opt/hbase/conf/log4j2.properties:ro
+
+services:
+  namenode:
+    <<: *hadoop-common
+    build:
+      context: ../hadoop-base
+      args:
+        HADOOP_VERSION: "3.4.3"
+    command: namenode
+    hostname: namenode
+    ports:
+      - "${NAMENODE_RPC_PORT:-8020}:8020"
+      - "${NAMENODE_HTTP_PORT:-9870}:9870"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+      - namenode-data:/data/hdfs/namenode
+    healthcheck:
+      test: ["CMD", "nc", "-z", "namenode", "8020"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  datanode-1:
+    <<: *hadoop-common
+    command: datanode
+    hostname: datanode-1
+    depends_on:
+      namenode:
+        condition: service_healthy
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+      - datanode-1-data:/data/hdfs/datanode
+
+  datanode-2:
+    <<: *hadoop-common
+    command: datanode
+    hostname: datanode-2
+    depends_on:
+      namenode:
+        condition: service_healthy
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+      - datanode-2-data:/data/hdfs/datanode
+
+  datanode-3:
+    <<: *hadoop-common
+    command: datanode
+    hostname: datanode-3
+    depends_on:
+      namenode:
+        condition: service_healthy
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+      - datanode-3-data:/data/hdfs/datanode
+
+  resourcemanager:
+    <<: *hadoop-common
+    command: resourcemanager
+    hostname: resourcemanager
+    depends_on:
+      namenode:
+        condition: service_healthy
+    ports:
+      - "${RESOURCEMANAGER_HTTP_PORT:-8088}:8088"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+    healthcheck:
+      test: ["CMD", "nc", "-z", "resourcemanager", "8032"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  nodemanager-1:
+    <<: *hadoop-common
+    command: nodemanager
+    hostname: nodemanager-1
+    depends_on:
+      resourcemanager:
+        condition: service_healthy
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+
+  nodemanager-2:
+    <<: *hadoop-common
+    command: nodemanager
+    hostname: nodemanager-2
+    depends_on:
+      resourcemanager:
+        condition: service_healthy
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+
+  nodemanager-3:
+    <<: *hadoop-common
+    command: nodemanager
+    hostname: nodemanager-3
+    depends_on:
+      resourcemanager:
+        condition: service_healthy
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+
+  proxyserver:
+    <<: *hadoop-common
+    command: proxyserver
+    hostname: proxyserver
+    depends_on:
+      resourcemanager:
+        condition: service_healthy
+    ports:
+      - "${PROXYSERVER_HTTP_PORT:-8089}:8089"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+
+  historyserver:
+    <<: *hadoop-common
+    command: historyserver
+    hostname: historyserver
+    depends_on:
+      namenode:
+        condition: service_healthy
+    ports:
+      - "${HISTORYSERVER_HTTP_PORT:-19888}:19888"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - *yarn-site
+      - *mapred-site
+      - *capacity-scheduler
+      - *hadoop-log4j
+
+  zookeeper:
+    image: zookeeper:3.8.6
+    hostname: zookeeper
+    restart: unless-stopped
+    networks:
+      - bigdata
+    environment:
+      JVMFLAGS: "-Xms${ZOOKEEPER_HEAP_MB:-512}m -Xmx${ZOOKEEPER_HEAP_MB:-512}m"
+    ports:
+      - "${ZOOKEEPER_CLIENT_PORT:-2181}:2181"
+    volumes:
+      - ./config/zookeeper/zoo.cfg:/conf/zoo.cfg:ro
+      - zookeeper-data:/data
+      - zookeeper-datalog:/datalog
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep -q imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  hbase-master:
+    <<: *hbase-common
+    build:
+      context: .
+      args:
+        HADOOP_IMAGE: ${HADOOP_IMAGE:-xjf721/hadoop:3.4.3}
+        HBASE_VERSION: "2.5.14"
+    command: master
+    hostname: hbase-master
+    depends_on:
+      namenode:
+        condition: service_healthy
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "${HBASE_MASTER_RPC_PORT:-16000}:16000"
+      - "${HBASE_MASTER_HTTP_PORT:-16010}:16010"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - ./config/hbase/hbase-site-master.xml:/opt/hbase/conf/hbase-site.xml:ro
+      - *hbase-env
+      - *hbase-log4j
+    healthcheck:
+      test: ["CMD", "nc", "-z", "hbase-master", "16000"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  hbase-regionserver-1:
+    <<: *hbase-common
+    command: regionserver
+    hostname: hbase-regionserver-1
+    depends_on:
+      hbase-master:
+        condition: service_healthy
+    ports:
+      - "${HBASE_REGIONSERVER_1_RPC_PORT:-16021}:16021"
+      - "${HBASE_REGIONSERVER_1_HTTP_PORT:-16031}:16031"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - ./config/hbase/hbase-site-regionserver-1.xml:/opt/hbase/conf/hbase-site.xml:ro
+      - *hbase-env
+      - *hbase-log4j
+    healthcheck:
+      test: ["CMD", "nc", "-z", "hbase-regionserver-1", "16021"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  hbase-regionserver-2:
+    <<: *hbase-common
+    command: regionserver
+    hostname: hbase-regionserver-2
+    depends_on:
+      hbase-master:
+        condition: service_healthy
+    ports:
+      - "${HBASE_REGIONSERVER_2_RPC_PORT:-16022}:16022"
+      - "${HBASE_REGIONSERVER_2_HTTP_PORT:-16032}:16032"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - ./config/hbase/hbase-site-regionserver-2.xml:/opt/hbase/conf/hbase-site.xml:ro
+      - *hbase-env
+      - *hbase-log4j
+    healthcheck:
+      test: ["CMD", "nc", "-z", "hbase-regionserver-2", "16022"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  hbase-regionserver-3:
+    <<: *hbase-common
+    command: regionserver
+    hostname: hbase-regionserver-3
+    depends_on:
+      hbase-master:
+        condition: service_healthy
+    ports:
+      - "${HBASE_REGIONSERVER_3_RPC_PORT:-16023}:16023"
+      - "${HBASE_REGIONSERVER_3_HTTP_PORT:-16033}:16033"
+    volumes:
+      - *core-site
+      - *hdfs-site
+      - ./config/hbase/hbase-site-regionserver-3.xml:/opt/hbase/conf/hbase-site.xml:ro
+      - *hbase-env
+      - *hbase-log4j
+    healthcheck:
+      test: ["CMD", "nc", "-z", "hbase-regionserver-3", "16023"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+networks:
+  bigdata:
+    driver: bridge
+
+volumes:
+  namenode-data:
+  datanode-1-data:
+  datanode-2-data:
+  datanode-3-data:
+  zookeeper-data:
+  zookeeper-datalog:
